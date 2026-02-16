@@ -242,6 +242,7 @@
         const deceleration = 0.98;
         let selectedMeals = [];
         let clackerAngle = 0;
+        let clackerVelocity = 0; // Track clacker's own velocity
         let lastPinIndex = -1;
 
         // Responsive canvas sizing
@@ -328,7 +329,9 @@
 
         function drawClacker() {
             const baseY = getCenterY() - getRadius() - 30;
-            const clackerLength = getRadius() * 0.147; // Scale with canvas
+            // Make clacker longer on smaller screens so it reaches onto the wheel wedges
+            const clackerLengthRatio = getRadius() < 200 ? 0.24 : 0.16;
+            const clackerLength = getRadius() * clackerLengthRatio;
             
             // Pivot point (top of clacker)
             const pivotX = getCenterX();
@@ -395,38 +398,55 @@
                 angle += speed;
                 speed *= deceleration;
 
-                // Improved clacker animation - more visible at slow speeds
-                if (speed > 0.005) {
-                    // Normal spinning - bounce based on speed
-                    const targetClackerSpeed = speed * 25;
-                    clackerAngle = Math.sin(angle * 12) * Math.min(0.4, targetClackerSpeed);
-                } else if (speed > 0.002) {
-                    // Slow speed - make movements more exaggerated
-                    clackerAngle = Math.sin(angle * 10) * 0.15;
-                } else {
-                    // Very slow - gentle settle
-                    clackerAngle *= 0.9;
-                }
-
-                // Detect pin hits for click sound
+                // Detect pin hits for collision
                 const sliceAngle = (2 * Math.PI) / MEALS.length;
                 const currentPinIndex = Math.floor(((angle - Math.PI / 2) % (2 * Math.PI) + 2 * Math.PI) / sliceAngle) % MEALS.length;
                 
                 if (currentPinIndex !== lastPinIndex && spinning) {
                     lastPinIndex = currentPinIndex;
-                    // Create click sound
-                    playClick(speed);
                     
-                    // Add a bounce effect when hitting pins
-                    if (speed < 0.05) {
-                        clackerAngle += (Math.random() - 0.5) * 0.2;
-                    }
+                    // Create collision impulse - clacker bounces off pin
+                    const collisionForce = Math.min(0.4, speed * 8);
+                    clackerVelocity += collisionForce * (Math.random() > 0.5 ? 1 : -1);
+                    
+                    // Play click sound with reduced collision strength variation
+                    // More consistent volume for smoother audio
+                    const clackerSpeed = Math.abs(clackerVelocity);
+                    const collisionStrength = Math.min(1, 0.6 + clackerSpeed * 1.2);
+                    playClick(speed, collisionStrength);
+                }
+
+                // Physics simulation for clacker
+                if (speed > 0.005) {
+                    // Fast spinning - apply driving force from wheel
+                    const drivingForce = speed * 18;
+                    const targetAngle = Math.sin(angle * 12) * Math.min(0.4, drivingForce);
+                    
+                    // Spring-like behavior toward target
+                    clackerVelocity += (targetAngle - clackerAngle) * 0.3;
+                } else if (speed > 0.002) {
+                    // Slow speed - less driving force but still some bounce
+                    const targetAngle = Math.sin(angle * 10) * 0.12;
+                    clackerVelocity += (targetAngle - clackerAngle) * 0.25;
+                }
+                
+                // Apply velocity to angle
+                clackerAngle += clackerVelocity;
+                
+                // Damping - clacker loses energy over time
+                clackerVelocity *= 0.88;
+                
+                // Limit maximum angle to prevent wild swings
+                const maxAngle = 0.5;
+                if (Math.abs(clackerAngle) > maxAngle) {
+                    clackerAngle = Math.sign(clackerAngle) * maxAngle;
+                    clackerVelocity *= -0.6; // Bounce back with energy loss
                 }
 
                 if (speed < 0.002) {
                     spinning = false;
                     spinButton.disabled = false;
-                    clackerAngle = 0;
+                    // Let clacker settle naturally
                     
                     const result = getSelectedMeal();
 
@@ -457,8 +477,16 @@
                     }
                 }
             } else {
-                // When not spinning, clacker returns to center
-                clackerAngle *= 0.9;
+                // When not spinning, clacker returns to center with damping
+                clackerVelocity += (-clackerAngle) * 0.1; // Spring force toward center
+                clackerAngle += clackerVelocity;
+                clackerVelocity *= 0.85; // Damping
+                
+                // Stop small oscillations
+                if (Math.abs(clackerAngle) < 0.001 && Math.abs(clackerVelocity) < 0.001) {
+                    clackerAngle = 0;
+                    clackerVelocity = 0;
+                }
             }
 
             draw();
@@ -466,21 +494,39 @@
         }
 
         // Simple audio feedback using Web Audio API
-        function playClick(speed) {
-            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
-            const oscillator = audioContext.createOscillator();
-            const gainNode = audioContext.createGain();
-            
-            oscillator.connect(gainNode);
-            gainNode.connect(audioContext.destination);
-            
-            // Higher pitch and volume when spinning fast
-            oscillator.frequency.value = 100 + (speed * 2000);
-            gainNode.gain.value = Math.min(0.1, speed * 2);
-            
-            oscillator.start();
-            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.05);
-            oscillator.stop(audioContext.currentTime + 0.05);
+        function playClick(speed, collisionStrength = 1) {
+            try {
+                const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                const oscillator = audioContext.createOscillator();
+                const gainNode = audioContext.createGain();
+                
+                oscillator.connect(gainNode);
+                gainNode.connect(audioContext.destination);
+                
+                // Softer pitch range for less aggressive sound
+                const basePitch = 100 + (speed * 1200);
+                const pitchVariation = (Math.random() - 0.5) * 15;
+                oscillator.frequency.value = basePitch + pitchVariation;
+                
+                // Reduced volume for smoother, less aggressive sound
+                const baseVolume = Math.min(0.08, speed * 1.5) * collisionStrength;
+                gainNode.gain.value = baseVolume;
+                
+                // Use sine wave for smoother, rounder sound
+                oscillator.type = 'sine';
+                
+                // Slightly longer duration for less choppy sound
+                const now = audioContext.currentTime;
+                const clickDuration = 0.06;
+                
+                oscillator.start(now);
+                // Smoother decay
+                gainNode.gain.exponentialRampToValueAtTime(0.01, now + clickDuration);
+                oscillator.stop(now + clickDuration);
+            } catch (e) {
+                // Silently fail if audio context not available
+                console.log('Audio not available');
+            }
         }
 
         function showResult(meal) {
@@ -499,6 +545,7 @@
                 spinning = true;
                 spinButton.disabled = true;
                 lastPinIndex = -1;
+                clackerVelocity = 0; // Reset clacker velocity
             }
         });
 
