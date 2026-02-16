@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dinner Wheel</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            font-family: Arial, sans-serif;
+        }
+
+        #container {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+        }
+
+        canvas {
+            display: block;
+            border-radius: 10px;
+            background: white;
+        }
+
+        #spinButton {
+            margin-top: 20px;
+            padding: 15px 40px;
+            font-size: 20px;
+            font-weight: bold;
+            background: #32965a;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: block;
+            margin-left: auto;
+            margin-right: auto;
+        }
+
+        #spinButton:hover:not(:disabled) {
+            background: #28804d;
+            transform: scale(1.05);
+        }
+
+        #spinButton:disabled {
+            background: #969696;
+            cursor: not-allowed;
+        }
+
+        #popup {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+
+        #popup.show {
+            display: flex;
+        }
+
+        #popupContent {
+            background: white;
+            padding: 40px;
+            border-radius: 15px;
+            border: 5px solid #32965a;
+            text-align: center;
+            max-width: 500px;
+            animation: popIn 0.3s ease-out;
+        }
+
+        @keyframes popIn {
+            from {
+                transform: scale(0.8);
+                opacity: 0;
+            }
+            to {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        #popupTitle {
+            font-size: 32px;
+            color: #333;
+            margin-bottom: 15px;
+        }
+
+        #popupMeal {
+            font-size: 42px;
+            font-weight: bold;
+            color: #32965a;
+            margin-bottom: 20px;
+        }
+
+        #popupSubtext {
+            font-size: 16px;
+            color: #666;
+        }
+
+        #info {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <canvas id="wheelCanvas" width="800" height="800"></canvas>
+        <button id="spinButton">SPIN!</button>
+        <div id="info">Remaining meals: <span id="remainingCount">27</span></div>
+    </div>
+
+    <div id="popup">
+        <div id="popupContent">
+            <div id="popupTitle">Dinner is:</div>
+            <div id="popupMeal"></div>
+            <div id="popupSubtext">Click anywhere to continue</div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        const spinButton = document.getElementById('spinButton');
+        const popup = document.getElementById('popup');
+        const popupMeal = document.getElementById('popupMeal');
+        const remainingCount = document.getElementById('remainingCount');
+
+        const WIDTH = 800;
+        const HEIGHT = 800;
+        const CENTER_X = WIDTH / 2;
+        const CENTER_Y = HEIGHT / 2;
+        const RADIUS = 340;
+
+        const MEALS = [
+            "Tacos", "Burritos", "Nachos", "Burgers", "Chicken Kievs",
+            "Steak", "Roast lamb", "Pork Chops", "Chicken Schnitzels",
+            "Pasta Bake", "Pork Ribs & Fried Rice", "Lamb Chops",
+            "Homemade Pizzas", "Honey Soy Chicken Wings", "BBQ Chicken",
+            "Hotdogs", "Spaghetti Bolognese", "Roast Pork Belly",
+            "Curried Sausages", "Hamburger Helper", "Marry Me Chicken",
+            "Crumbed Lamb", "Pork Leg Roast", "Lamb Kebabs",
+            "Pies", "Roast Chicken", "Broccoli Risotto"
+        ];
+
+        const COLORS = [
+            '#e74c3c', '#f1c40f', '#2ecc71',
+            '#3498db', '#9b59b6', '#e67e22'
+        ];
+
+        let angle = 0;
+        let speed = 0;
+        let spinning = false;
+        const deceleration = 0.98;
+        let selectedMeals = [];
+        let clackerAngle = 0;
+        let lastPinIndex = -1;
+
+        function drawWheel() {
+            const sliceAngle = (2 * Math.PI) / MEALS.length;
+
+            for (let i = 0; i < MEALS.length; i++) {
+                const startAngle = angle - Math.PI / 2 + i * sliceAngle;
+                const endAngle = startAngle + sliceAngle;
+
+                // Draw slice
+                ctx.fillStyle = COLORS[i % COLORS.length];
+                ctx.beginPath();
+                ctx.moveTo(CENTER_X, CENTER_Y);
+                ctx.arc(CENTER_X, CENTER_Y, RADIUS, startAngle, endAngle);
+                ctx.closePath();
+                ctx.fill();
+
+                // Draw text
+                const textAngle = startAngle + sliceAngle / 2;
+                const textX = CENTER_X + RADIUS * 0.70 * Math.cos(textAngle);
+                const textY = CENTER_Y + RADIUS * 0.70 * Math.sin(textAngle);
+
+                ctx.save();
+                ctx.translate(textX, textY);
+                
+                // Calculate rotation - text should point away from center
+                let rotation = textAngle;
+                
+                // Flip text if it's on the left side of the wheel to keep it readable
+                if (textAngle > Math.PI / 2 && textAngle < 3 * Math.PI / 2) {
+                    rotation += Math.PI;
+                }
+                
+                ctx.rotate(rotation);
+                ctx.fillStyle = '#000';
+                ctx.font = 'bold 16px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(MEALS[i], 0, 0);
+                ctx.restore();
+            }
+        }
+
+        function drawPins() {
+            const sliceAngle = (2 * Math.PI) / MEALS.length;
+            
+            // Draw small pins at the edge of each wedge
+            for (let i = 0; i < MEALS.length; i++) {
+                const pinAngle = angle - Math.PI / 2 + i * sliceAngle;
+                const pinX = CENTER_X + (RADIUS + 5) * Math.cos(pinAngle);
+                const pinY = CENTER_Y + (RADIUS + 5) * Math.sin(pinAngle);
+                
+                ctx.fillStyle = '#333';
+                ctx.beginPath();
+                ctx.arc(pinX, pinY, 4, 0, 2 * Math.PI);
+                ctx.fill();
+            }
+        }
+
+        function drawClacker() {
+            const baseY = CENTER_Y - RADIUS - 30;
+            const clackerLength = 50;
+            
+            // Pivot point (top of clacker)
+            const pivotX = CENTER_X;
+            const pivotY = baseY;
+            
+            // Clacker tip (swings side to side)
+            const tipX = pivotX + Math.sin(clackerAngle) * clackerLength;
+            const tipY = pivotY + Math.cos(clackerAngle) * clackerLength;
+            
+            // Draw clacker arm (paddle shape)
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 8;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(pivotX, pivotY);
+            ctx.lineTo(tipX, tipY);
+            ctx.stroke();
+            
+            // Draw rounded tip
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(tipX, tipY, 4, 0, 2 * Math.PI);
+            ctx.fill();
+            
+            // Draw pivot point
+            ctx.fillStyle = '#666';
+            ctx.beginPath();
+            ctx.arc(pivotX, pivotY, 8, 0, 2 * Math.PI);
+            ctx.fill();
+        }
+
+        function getSelectedMeal() {
+            const sliceAngle = (2 * Math.PI) / MEALS.length;
+            const pointerAngle = -Math.PI / 2;
+
+            for (let i = 0; i < MEALS.length; i++) {
+                let startAngle = angle - Math.PI / 2 + i * sliceAngle;
+                let endAngle = startAngle + sliceAngle;
+
+                // Normalize angles to -π to π range
+                startAngle = Math.atan2(Math.sin(startAngle), Math.cos(startAngle));
+                endAngle = Math.atan2(Math.sin(endAngle), Math.cos(endAngle));
+
+                // Check if pointer is within this slice
+                if (startAngle <= pointerAngle && pointerAngle <= endAngle) {
+                    return MEALS[i];
+                }
+
+                // Handle wraparound case
+                if (startAngle > endAngle) {
+                    if (pointerAngle >= startAngle || pointerAngle <= endAngle) {
+                        return MEALS[i];
+                    }
+                }
+            }
+
+            return MEALS[0];
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, WIDTH, HEIGHT);
+            drawWheel();
+            drawPins();
+            drawClacker();
+        }
+
+        function animate() {
+            if (spinning) {
+                angle += speed;
+                speed *= deceleration;
+
+                // Improved clacker animation - more visible at slow speeds
+                if (speed > 0.005) {
+                    // Normal spinning - bounce based on speed
+                    const targetClackerSpeed = speed * 25;
+                    clackerAngle = Math.sin(angle * 12) * Math.min(0.4, targetClackerSpeed);
+                } else if (speed > 0.002) {
+                    // Slow speed - make movements more exaggerated
+                    clackerAngle = Math.sin(angle * 10) * 0.15;
+                } else {
+                    // Very slow - gentle settle
+                    clackerAngle *= 0.9;
+                }
+
+                // Detect pin hits for click sound
+                const sliceAngle = (2 * Math.PI) / MEALS.length;
+                const currentPinIndex = Math.floor(((angle - Math.PI / 2) % (2 * Math.PI) + 2 * Math.PI) / sliceAngle) % MEALS.length;
+                
+                if (currentPinIndex !== lastPinIndex && spinning) {
+                    lastPinIndex = currentPinIndex;
+                    // Create click sound
+                    playClick(speed);
+                    
+                    // Add a bounce effect when hitting pins
+                    if (speed < 0.05) {
+                        clackerAngle += (Math.random() - 0.5) * 0.2;
+                    }
+                }
+
+                if (speed < 0.002) {
+                    spinning = false;
+                    spinButton.disabled = false;
+                    clackerAngle = 0;
+                    
+                    const result = getSelectedMeal();
+
+                    // Check if meal was already selected
+                    if (selectedMeals.includes(result)) {
+                        // If all meals used, reset
+                        if (selectedMeals.length >= MEALS.length) {
+                            selectedMeals = [];
+                            console.log("All meals used! Resetting selection list.");
+                            selectedMeals.push(result);
+                            showResult(result);
+                        } else {
+                            // Re-spin automatically
+                            console.log(`Already had ${result}, spinning again...`);
+                            setTimeout(() => {
+                                speed = Math.random() * 0.1 + 0.35;
+                                spinning = true;
+                                spinButton.disabled = true;
+                                lastPinIndex = -1;
+                            }, 500);
+                        }
+                    } else {
+                        // New meal
+                        selectedMeals.push(result);
+                        showResult(result);
+                        console.log(`Dinner is: ${result}`);
+                        console.log(`Remaining meals: ${MEALS.length - selectedMeals.length}`);
+                    }
+                }
+            } else {
+                // When not spinning, clacker returns to center
+                clackerAngle *= 0.9;
+            }
+
+            draw();
+            requestAnimationFrame(animate);
+        }
+
+        // Simple audio feedback using Web Audio API
+        function playClick(speed) {
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+            
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+            
+            // Higher pitch and volume when spinning fast
+            oscillator.frequency.value = 100 + (speed * 2000);
+            gainNode.gain.value = Math.min(0.1, speed * 2);
+            
+            oscillator.start();
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.05);
+            oscillator.stop(audioContext.currentTime + 0.05);
+        }
+
+        function showResult(meal) {
+            popupMeal.textContent = meal;
+            popup.classList.add('show');
+            updateRemainingCount();
+        }
+
+        function updateRemainingCount() {
+            remainingCount.textContent = MEALS.length - selectedMeals.length;
+        }
+
+        spinButton.addEventListener('click', () => {
+            if (!spinning) {
+                speed = Math.random() * 0.1 + 0.35;
+                spinning = true;
+                spinButton.disabled = true;
+                lastPinIndex = -1;
+            }
+        });
+
+        popup.addEventListener('click', () => {
+            popup.classList.remove('show');
+        });
+
+        // Start animation loop
+        animate();
+    </script>
+</body>
+</html>
