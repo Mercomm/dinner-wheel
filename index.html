@@ -7,7 +7,7 @@
     <style>
         body {
             margin: 0;
-            padding: 20px;
+            padding: 10px;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -20,14 +20,26 @@
         #container {
             background: white;
             border-radius: 20px;
-            padding: 30px;
+            padding: 20px;
             box-shadow: 0 10px 40px rgba(0,0,0,0.3);
+            max-width: 100%;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        #canvasContainer {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            width: 100%;
         }
 
         canvas {
             display: block;
             border-radius: 10px;
             background: white;
+            max-width: 100%;
+            height: auto;
         }
 
         #spinButton {
@@ -44,6 +56,8 @@
             display: block;
             margin-left: auto;
             margin-right: auto;
+            width: 100%;
+            max-width: 300px;
         }
 
         #spinButton:hover:not(:disabled) {
@@ -67,6 +81,8 @@
             align-items: center;
             justify-content: center;
             z-index: 1000;
+            padding: 20px;
+            box-sizing: border-box;
         }
 
         #popup.show {
@@ -75,12 +91,14 @@
 
         #popupContent {
             background: white;
-            padding: 40px;
+            padding: 40px 20px;
             border-radius: 15px;
             border: 5px solid #32965a;
             text-align: center;
             max-width: 500px;
+            width: 100%;
             animation: popIn 0.3s ease-out;
+            box-sizing: border-box;
         }
 
         @keyframes popIn {
@@ -95,20 +113,21 @@
         }
 
         #popupTitle {
-            font-size: 32px;
+            font-size: 28px;
             color: #333;
             margin-bottom: 15px;
         }
 
         #popupMeal {
-            font-size: 42px;
+            font-size: 36px;
             font-weight: bold;
             color: #32965a;
             margin-bottom: 20px;
+            word-wrap: break-word;
         }
 
         #popupSubtext {
-            font-size: 16px;
+            font-size: 14px;
             color: #666;
         }
 
@@ -116,12 +135,71 @@
             margin-top: 15px;
             font-size: 14px;
             color: #666;
+            text-align: center;
+        }
+
+        /* Mobile optimizations */
+        @media (max-width: 768px) {
+            body {
+                padding: 5px;
+            }
+
+            #container {
+                padding: 15px;
+                border-radius: 15px;
+            }
+
+            #spinButton {
+                padding: 12px 30px;
+                font-size: 18px;
+            }
+
+            #popupContent {
+                padding: 30px 15px;
+            }
+
+            #popupTitle {
+                font-size: 24px;
+            }
+
+            #popupMeal {
+                font-size: 28px;
+            }
+
+            #popupSubtext {
+                font-size: 13px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            #container {
+                padding: 10px;
+            }
+
+            #spinButton {
+                padding: 10px 20px;
+                font-size: 16px;
+            }
+
+            #popupTitle {
+                font-size: 20px;
+            }
+
+            #popupMeal {
+                font-size: 24px;
+            }
+
+            #info {
+                font-size: 12px;
+            }
         }
     </style>
 </head>
 <body>
     <div id="container">
-        <canvas id="wheelCanvas" width="800" height="800"></canvas>
+        <div id="canvasContainer">
+            <canvas id="wheelCanvas" width="800" height="800"></canvas>
+        </div>
         <button id="spinButton">SPIN!</button>
         <div id="info">Remaining meals: <span id="remainingCount">27</span></div>
     </div>
@@ -141,12 +219,6 @@
         const popup = document.getElementById('popup');
         const popupMeal = document.getElementById('popupMeal');
         const remainingCount = document.getElementById('remainingCount');
-
-        const WIDTH = 800;
-        const HEIGHT = 800;
-        const CENTER_X = WIDTH / 2;
-        const CENTER_Y = HEIGHT / 2;
-        const RADIUS = 340;
 
         const MEALS = [
             "Tacos", "Burritos", "Nachos", "Burgers", "Chicken Kievs",
@@ -172,6 +244,27 @@
         let clackerAngle = 0;
         let lastPinIndex = -1;
 
+        // Responsive canvas sizing
+        function getCanvasSize() {
+            const containerWidth = document.getElementById('canvasContainer').clientWidth;
+            const maxSize = Math.min(800, containerWidth - 20); // Leave some padding
+            return maxSize;
+        }
+
+        function resizeCanvas() {
+            const size = getCanvasSize();
+            canvas.width = size;
+            canvas.height = size;
+            draw();
+        }
+
+        // Helper functions for dynamic dimensions
+        function getWidth() { return canvas.width; }
+        function getHeight() { return canvas.height; }
+        function getCenterX() { return canvas.width / 2; }
+        function getCenterY() { return canvas.height / 2; }
+        function getRadius() { return canvas.width * 0.425; }
+
         function drawWheel() {
             const sliceAngle = (2 * Math.PI) / MEALS.length;
 
@@ -182,15 +275,15 @@
                 // Draw slice
                 ctx.fillStyle = COLORS[i % COLORS.length];
                 ctx.beginPath();
-                ctx.moveTo(CENTER_X, CENTER_Y);
-                ctx.arc(CENTER_X, CENTER_Y, RADIUS, startAngle, endAngle);
+                ctx.moveTo(getCenterX(), getCenterY());
+                ctx.arc(getCenterX(), getCenterY(), getRadius(), startAngle, endAngle);
                 ctx.closePath();
                 ctx.fill();
 
                 // Draw text
                 const textAngle = startAngle + sliceAngle / 2;
-                const textX = CENTER_X + RADIUS * 0.70 * Math.cos(textAngle);
-                const textY = CENTER_Y + RADIUS * 0.70 * Math.sin(textAngle);
+                const textX = getCenterX() + getRadius() * 0.70 * Math.cos(textAngle);
+                const textY = getCenterY() + getRadius() * 0.70 * Math.sin(textAngle);
 
                 ctx.save();
                 ctx.translate(textX, textY);
@@ -205,7 +298,9 @@
                 
                 ctx.rotate(rotation);
                 ctx.fillStyle = '#000';
-                ctx.font = 'bold 16px Arial';
+                // Scale font size based on canvas size
+                const fontSize = Math.max(12, Math.floor(getRadius() * 0.047));
+                ctx.font = `bold ${fontSize}px Arial`;
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
                 ctx.fillText(MEALS[i], 0, 0);
@@ -219,8 +314,8 @@
             // Draw small pins at the edge of each wedge
             for (let i = 0; i < MEALS.length; i++) {
                 const pinAngle = angle - Math.PI / 2 + i * sliceAngle;
-                const pinX = CENTER_X + (RADIUS + 5) * Math.cos(pinAngle);
-                const pinY = CENTER_Y + (RADIUS + 5) * Math.sin(pinAngle);
+                const pinX = getCenterX() + (getRadius() + 5) * Math.cos(pinAngle);
+                const pinY = getCenterY() + (getRadius() + 5) * Math.sin(pinAngle);
                 
                 ctx.fillStyle = '#333';
                 ctx.beginPath();
@@ -230,11 +325,11 @@
         }
 
         function drawClacker() {
-            const baseY = CENTER_Y - RADIUS - 30;
-            const clackerLength = 50;
+            const baseY = getCenterY() - getRadius() - 30;
+            const clackerLength = getRadius() * 0.147; // Scale with canvas
             
             // Pivot point (top of clacker)
-            const pivotX = CENTER_X;
+            const pivotX = getCenterX();
             const pivotY = baseY;
             
             // Clacker tip (swings side to side)
@@ -243,7 +338,7 @@
             
             // Draw clacker arm (paddle shape)
             ctx.strokeStyle = '#000';
-            ctx.lineWidth = 8;
+            ctx.lineWidth = Math.max(6, getRadius() * 0.024);
             ctx.lineCap = 'round';
             ctx.beginPath();
             ctx.moveTo(pivotX, pivotY);
@@ -292,7 +387,7 @@
         }
 
         function draw() {
-            ctx.clearRect(0, 0, WIDTH, HEIGHT);
+            ctx.clearRect(0, 0, getWidth(), getHeight());
             drawWheel();
             drawPins();
             drawClacker();
@@ -412,6 +507,16 @@
 
         popup.addEventListener('click', () => {
             popup.classList.remove('show');
+        });
+
+        // Initial resize
+        resizeCanvas();
+
+        // Resize on window resize
+        let resizeTimeout;
+        window.addEventListener('resize', () => {
+            clearTimeout(resizeTimeout);
+            resizeTimeout = setTimeout(resizeCanvas, 250);
         });
 
         // Start animation loop
