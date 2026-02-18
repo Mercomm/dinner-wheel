@@ -70,6 +70,37 @@
             cursor: not-allowed;
         }
 
+        .toggle-button {
+            margin-top: 10px;
+            padding: 12px 30px;
+            font-size: 16px;
+            font-weight: bold;
+            background: #666;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            display: block;
+            margin-left: auto;
+            margin-right: auto;
+            width: 100%;
+            max-width: 300px;
+        }
+
+        .toggle-button:hover {
+            background: #555;
+            transform: scale(1.05);
+        }
+
+        .toggle-button.active {
+            background: #e67e22;
+        }
+
+        .toggle-button.active:hover {
+            background: #d35400;
+        }
+
         #popup {
             display: none;
             position: fixed;
@@ -154,6 +185,11 @@
                 font-size: 18px;
             }
 
+            .toggle-button {
+                padding: 10px 25px;
+                font-size: 14px;
+            }
+
             #popupContent {
                 padding: 30px 15px;
             }
@@ -181,6 +217,11 @@
                 font-size: 16px;
             }
 
+            .toggle-button {
+                padding: 8px 20px;
+                font-size: 13px;
+            }
+
             #popupTitle {
                 font-size: 20px;
             }
@@ -201,6 +242,7 @@
             <canvas id="wheelCanvas" width="800" height="800"></canvas>
         </div>
         <button id="spinButton">SPIN!</button>
+        <button id="elliottToggle" class="toggle-button">Elliott Week: OFF</button>
         <div id="info">Remaining meals: <span id="remainingCount">27</span></div>
     </div>
 
@@ -216,11 +258,12 @@
         const canvas = document.getElementById('wheelCanvas');
         const ctx = canvas.getContext('2d');
         const spinButton = document.getElementById('spinButton');
+        const elliottToggle = document.getElementById('elliottToggle');
         const popup = document.getElementById('popup');
         const popupMeal = document.getElementById('popupMeal');
         const remainingCount = document.getElementById('remainingCount');
 
-        const MEALS = [
+        const ALL_MEALS = [
             "Tacos", "Burritos", "Nachos", "Burgers", "Chicken Kievs",
             "Steak", "Roast lamb", "Pork Chops", "Chicken Schnitzels",
             "Pasta Bake", "Pork Ribs & Fried Rice", "Lamb Chops",
@@ -230,6 +273,15 @@
             "Crumbed Lamb", "Pork Leg Roast", "Lamb Kebabs",
             "Pies", "Roast Chicken", "Broccoli Risotto"
         ];
+
+        const ELLIOTT_EXCLUDED_MEALS = [
+            "Burgers", "Chicken Kievs", "Pork Ribs & Fried Rice",
+            "Honey Soy Chicken Wings", "Curried Sausages", "Marry Me Chicken",
+            "Lamb Kebabs", "Pies", "Broccoli Risotto"
+        ];
+
+        let MEALS = [...ALL_MEALS]; // Start with all meals
+        let elliottWeekActive = false;
 
         const COLORS = [
             '#e74c3c', '#f1c40f', '#2ecc71',
@@ -551,6 +603,29 @@
 
         popup.addEventListener('click', () => {
             popup.classList.remove('show');
+        });
+
+        elliottToggle.addEventListener('click', () => {
+            elliottWeekActive = !elliottWeekActive;
+            
+            if (elliottWeekActive) {
+                // Filter out Elliott's excluded meals
+                MEALS = ALL_MEALS.filter(meal => !ELLIOTT_EXCLUDED_MEALS.includes(meal));
+                elliottToggle.textContent = 'Elliott Week: ON';
+                elliottToggle.classList.add('active');
+            } else {
+                // Restore all meals
+                MEALS = [...ALL_MEALS];
+                elliottToggle.textContent = 'Elliott Week: OFF';
+                elliottToggle.classList.remove('active');
+            }
+            
+            // Reset selected meals when toggling
+            selectedMeals = [];
+            updateRemainingCount();
+            
+            // Redraw the wheel with new meals
+            draw();
         });
 
         // Initial resize
